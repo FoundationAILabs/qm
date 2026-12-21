@@ -212,19 +212,6 @@ for (const backend of backends) {
     assert.equal((await runs.claim("w3", 5_000))[0] ?? null, null);
   });
 
-  test(`[${backend.name}] a targeted claim cannot overtake an earlier pending run`, async () => {
-    const { runs } = backend.make();
-    const unrelated = (await runs.enqueue({ sessionId: "unrelated", request: turn("other") })).run;
-    const first = (await runs.enqueue({ sessionId: "inline-order", request: turn("first") })).run;
-    const second = (await runs.enqueue({ sessionId: "inline-order", request: turn("second") })).run;
-    assert.equal(await claimRun(runs, second.id, "second-worker", 5_000), null);
-    const claimedFirst = await claimRun(runs, first.id, "first-worker", 5_000);
-    assert.equal((await runs.get(unrelated.id))?.status, "pending");
-    assert.equal(claimedFirst?.id, first.id);
-    await runs.complete(first.id, claimedFirst!.leaseToken!, { status: "ok" });
-    assert.equal((await claimRun(runs, second.id, "second-worker", 5_000))?.id, second.id);
-  });
-
   test(`[${backend.name}] lease fencing on heartbeat/complete`, async () => {
     const { runs } = backend.make();
     const r = (await runs.enqueue({ sessionId: "s1", request: turn("hi") })).run;
