@@ -739,37 +739,33 @@ struct PendingSend: Codable {
   var runtime: RuntimeSelection? = nil
 }
 
-struct StreamEvent: Decodable {
+struct StreamEvent {
   let type: String
-  let name: String?
-  let value: Value?
-
-  var run: Run? {
-    guard name == "run", let value, let status = value.status else { return nil }
-    return Run(
-      status: status, partial: value.partial, result: value.result,
-      replyComplete: value.replyComplete, input: value.input, activity: value.activity,
-      attempt: value.attempt, partialStartOffset: value.partialStartOffset,
-      reasoning: value.reasoning, startedAt: value.startedAt, finishedAt: value.finishedAt)
-  }
+  var name: String? = nil
+  var value: Value? = nil
+  var run: Run? = nil
 
   struct Value: Decodable {
     let offset: Int?
     let startOffset: Int?
     let delta: String?
-    let status: String?
-    let partial: String?
-    let result: RunResult?
-    let replyComplete: Bool?
-    let input: RunInput?
-    let activity: [Item]?
-    let attempt: Int?
-    let partialStartOffset: Int?
-    let reasoning: [RunReasoning]?
-    let startedAt: Double?
-    let finishedAt: Double?
     let step: String?
     let index: Int?
+  }
+}
+
+extension StreamEvent: Decodable {
+  private enum CodingKeys: String, CodingKey { case type, name, value }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    type = try container.decode(String.self, forKey: .type)
+    name = try container.decodeIfPresent(String.self, forKey: .name)
+    if name == "run" {
+      run = try container.decodeIfPresent(Run.self, forKey: .value)
+    } else {
+      value = try container.decodeIfPresent(Value.self, forKey: .value)
+    }
   }
 }
 

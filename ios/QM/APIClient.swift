@@ -224,7 +224,34 @@ final class SameOriginRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         == (base.port ?? (base.scheme == "https" ? 443 : 80))
   }
 
-  func stream(_ runID: String, onEvent: (StreamEvent) throws -> Void) async throws {
+  func follow(
+    _ runID: String, onEvent: (StreamEvent) throws -> Void,
+    retry: @MainActor (any Error, _ streaming: Bool) async -> Bool
+  ) async -> Run? {
+    while !Task.isCancelled {
+      do {
+        var finished: Run?
+        try await stream(runID) { event in
+          try onEvent(event)
+          if let run = event.run, run.isFinished { finished = run }
+        }
+        if let finished { return finished }
+      } catch {
+        guard await retry(error, true) else { return nil }
+      }
+      do {
+        let run: Run = try await fetch("api/runs/\(runID)")
+        try onEvent(StreamEvent(type: "CUSTOM", name: "run", run: run))
+        if run.isFinished { return run }
+        try await Task.sleep(for: .seconds(2))
+      } catch {
+        guard await retry(error, false) else { return nil }
+      }
+    }
+    return nil
+  }
+
+  private func stream(_ runID: String, onEvent: (StreamEvent) throws -> Void) async throws {
     let current = generation
     var request = try request("api/runs/\(runID)/events")
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
