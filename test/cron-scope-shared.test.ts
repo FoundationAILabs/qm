@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { destinationVisible, runTrigger, type TriggerDeps } from "../src/triggers/run-trigger.ts";
 import { composeCronEditNotice, notifyOwnerOfCronEdit, type CronEditNoticeSink } from "../src/triggers/edit-notice.ts";
 import type { Cron } from "../src/triggers/types.ts";
+import { personaAdminMaintenance } from "../src/api/cron-administration.ts";
 import { createMemoryDeliveryStore } from "../src/delivery/delivery-store.ts";
 import { createIdempotencyStore } from "../src/idempotency/idempotency-store.ts";
 import { createIdentityService } from "../src/identity/identity-service.ts";
@@ -559,5 +560,37 @@ describe("notifyOwnerOfCronEdit: the one chokepoint both edit paths share", () =
     });
     assert.notEqual(enqueued[0]!.idempotencyKey, enqueued[1]!.idempotencyKey, "repeated edit → new delivery key");
     assert.notEqual(enqueued[0]!.idempotencyKey, enqueued[2]!.idempotencyKey, "distinct edit → new idempotency key");
+  });
+});
+
+describe("persona admin maintenance edits", () => {
+  const app = {
+    samePerson: async (a: string, b: string) => a === b,
+    isCurrentSharedScopeMember: async () => false,
+    artifactGrantPermission: async () => null,
+    membershipControlsScope: async () => false,
+    managesScope: async () => false,
+    isOrgAdmin: async (id: string) => id === "admin@x",
+  };
+  const owned = {
+    id: "c1",
+    owner: "owner@x",
+    ownerScopeId: "personal:owner",
+    schedule: { everyMs: 1 },
+    createdAt: 0,
+  } as Cron;
+  const turn = { actorId: "admin@x", scopeId: "personal:admin", personAuthority: true };
+
+  it("an org admin's persona turn editing someone else's cron is maintenance; a plain turn or the owner is not", async () => {
+    assert.equal(await personaAdminMaintenance(app, owned, { ...turn, personaScope: "persona:doctor" }), true);
+    assert.equal(await personaAdminMaintenance(app, owned, turn), false);
+    assert.equal(
+      await personaAdminMaintenance(app, owned, { ...turn, actorId: "owner@x", personaScope: "persona:doctor" }),
+      false,
+    );
+    assert.equal(
+      await personaAdminMaintenance(app, owned, { ...turn, personAuthority: false, personaScope: "persona:doctor" }),
+      false,
+    );
   });
 });

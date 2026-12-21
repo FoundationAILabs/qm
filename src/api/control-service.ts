@@ -54,7 +54,13 @@ import {
   ARTIFACT_NOUN,
 } from "./artifact-share.ts";
 import { actsAsScope, parseScopeId, scopeId, type Permission, type ScopeId } from "../types.ts";
-import { administersCron, canAdministerCron, ownsCron, retiresCron } from "./cron-administration.ts";
+import {
+  administersCron,
+  canAdministerCron,
+  ownsCron,
+  personaAdminMaintenance,
+  retiresCron,
+} from "./cron-administration.ts";
 import { deliversToOwner, withSharing } from "./app-cron-share.ts";
 import type { App, VisibleCron } from "./app.ts";
 import { ambientTenant, explicitTenantId, type Tenant } from "../tenants/context.ts";
@@ -469,12 +475,16 @@ export function createControlService(app: App, scheduler?: Scheduler): ControlSe
     changeSummary: string[],
     detail?: CronEditDetail,
   ): Promise<void> =>
-    notifyOwnerOfCronEdit(app, {
-      cron,
-      editorId: cap.actorId,
-      changeSummary,
-      ...(detail ? { detail } : {}),
-    });
+    personaAdminMaintenance(app, cron, cap).then((maintenance) =>
+      maintenance
+        ? undefined
+        : notifyOwnerOfCronEdit(app, {
+            cron,
+            editorId: cap.actorId,
+            changeSummary,
+            ...(detail ? { detail } : {}),
+          }),
+    );
   const trialIn =
     (cron: ScriptTrialCron, capability: CapabilityClaims) =>
     async (script: CronScript): Promise<string | undefined> => {

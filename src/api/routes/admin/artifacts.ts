@@ -7,6 +7,7 @@ import { sendJson } from "../../http.ts";
 import { audit, requireScopedAdmin } from "../shared.ts";
 import { type ApiCtx } from "../route.ts";
 import { notifyOwnerOfCronEdit } from "../../../triggers/edit-notice.ts";
+import { personaAdminMaintenance } from "../../cron-administration.ts";
 import { namer, personNamer, requireScopedResource } from "./common.ts";
 
 function adminCronDestination(v: unknown, current: Destination | undefined): Destination | null {
@@ -147,11 +148,12 @@ export async function putAdminCronDestination(ctx: ApiCtx): Promise<void> {
   if (isDeepStrictEqual(cron.destination, next))
     return sendJson(res, 200, { cron: { id: cron.id, destination: cron.destination } });
   const updated = await app.setCronDestination(id, next, { actorId: actor.id });
-  await notifyOwnerOfCronEdit(app, {
-    cron,
-    editorId: actor.id,
-    changeSummary: ["destination"],
-  });
+  if (!(ctx.capability && (await personaAdminMaintenance(app, cron, ctx.capability))))
+    await notifyOwnerOfCronEdit(app, {
+      cron,
+      editorId: actor.id,
+      changeSummary: ["destination"],
+    });
   audit(ctx, {
     principalId: actor.id,
     action: "cron.destination.update",
