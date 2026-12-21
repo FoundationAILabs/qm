@@ -258,6 +258,7 @@ struct RunInput: Decodable {
   let text: String
   let createdAt: Double
   let attachments: [Attachment]?
+  var spoken: Bool?
 
   func isRecorded(in items: [Item]) -> Bool {
     items.contains {
@@ -269,7 +270,7 @@ struct RunInput: Decodable {
     ChatMessage(
       id: "input:\(runId)", role: "user", text: text,
       files: (attachments ?? []).map { DeliveredFile(name: $0.name, artifactId: nil) },
-      runID: runId, sequence: seq, createdAt: createdAt)
+      runID: runId, sequence: seq, createdAt: createdAt, spoken: spoken == true)
   }
 }
 
@@ -470,6 +471,7 @@ struct ChatMessage: Identifiable {
   var createdAt: Double?
   var activity: [Item] = []
   var steered = false
+  var spoken = false
   var slackTimestamp: String?
   var edited = false
   var deleted = false
@@ -561,7 +563,9 @@ private struct ChatMessageBuilder {
         ChatMessage(
           id: entry.id, role: "user", text: text, files: entry.body?.attachments ?? [],
           speaker: entry.body?.name, speakerID: entry.details?["speakerId"]?.string,
-          steered: entry.steered == true, slackTimestamp: entry.messageTs))
+          steered: entry.steered == true,
+          spoken: entry.details?["source"]?["spoken"] == .bool(true),
+          slackTimestamp: entry.messageTs))
     }
   }
 
