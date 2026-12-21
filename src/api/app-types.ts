@@ -376,6 +376,7 @@ export interface App {
       runId: string;
       seq: number | null;
       text: string;
+      spoken?: boolean;
       createdAt: number;
       speakerId?: string;
       speaker?: string;
@@ -401,7 +402,10 @@ export interface App {
   activeRunForThread(
     threadRef: string,
     viewer?: string,
-  ): Promise<{ runId: string; queued?: Array<{ runId: string; text: string; hasAttachments?: boolean }> } | null>;
+  ): Promise<{
+    runId: string;
+    queued?: Array<{ runId: string; text: string; spoken?: boolean; hasAttachments?: boolean }>;
+  } | null>;
   editQueuedRun(
     runId: string,
     text: string,
