@@ -61,19 +61,6 @@ export function grantCoverageNote(
   return `${code(p.grantCovers)}: ${choices.map(({ label, where }) => `${label} stops asking ${where}`).join("; ")}.${caution}`;
 }
 
-type ReplayedFields = "async" | "idempotencyKey" | "redeliveryKey" | "approval";
-
-export function replayableTurn<T extends object>(request: T): Omit<T, ReplayedFields> {
-  const {
-    async: _async,
-    idempotencyKey: _idempotencyKey,
-    redeliveryKey: _redeliveryKey,
-    approval: _approval,
-    ...turn
-  } = request as T & Partial<Record<ReplayedFields, unknown>>;
-  return turn;
-}
-
 export type ApprovalDecision = "deny" | "once" | "session" | "always";
 
 export function approvalDecision(actionId: ApprovalActionId): ApprovalDecision {

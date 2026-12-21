@@ -470,13 +470,14 @@ test("principal delivery metadata renders an actionable deployment card", async 
   assert.equal(actions.elements!.length, 2);
   assert.deepEqual(JSON.parse(actions.elements![0]!.value), request);
 });
+const askedInDm = { kind: "dm", threadRef: "dm:U1" };
 test("delegated approvals recover native buttons from durable records", async () => {
   const approval = {
     requestId: "A1",
     command: "publish",
     reason: "approval",
     grantModes: { session: false, always: false },
-    request: { actor: { externalId: "U1" } },
+    request: { actor: { externalId: "U1" }, conversation: askedInDm },
   };
   const history: Record<string, unknown>[] = [];
   const destination = { type: "principal", target: "U1", commandApprovalId: "A1" };
@@ -501,7 +502,7 @@ test("delegated approvals recover native buttons from durable records", async ()
 for (const target of ["U9", "person@example.com"])
   test(`an approval addressed to ${target} is posted to the Slack user who asked`, async () => {
     const surfaceOrigin = { author: { surface: "slack", account: "default", id: "U9" }, workspace: "T1" };
-    const request = { actor: { externalId: "person@example.com" }, surfaceOrigin };
+    const request = { actor: { externalId: "person@example.com" }, conversation: askedInDm, surfaceOrigin };
     const approval = { requestId: "A1", command: "publish", reason: "approval", request };
     const destination = { type: "principal", target, commandApprovalId: "A1" };
     const { posts, conversationsOpened } = await deliver(destination, undefined, undefined, "Approval", { approval });
@@ -517,7 +518,8 @@ test("calls held together reach Slack as one card, posted under the request it w
     call: { tool: "t", input: { n: requestId } },
     reason: "asks before each call",
   });
-  const approval = { ...call("A2"), request: { actor: { externalId: "U1" } }, batch: [call("A1"), call("A2")] };
+  const request = { actor: { externalId: "U1" }, conversation: askedInDm };
+  const approval = { ...call("A2"), request, batch: [call("A1"), call("A2")] };
   const destination = { type: "principal", target: "U1", commandApprovalId: "A2" };
   const { posts } = await deliver(destination, undefined, undefined, "Approval needed", { approval });
   assert.deepEqual(
@@ -542,7 +544,10 @@ test("an approval asked outside the requester's DM links where it was asked; one
     return blocks.flatMap((b) => (b.block_id === "hilo_origin" ? [b.elements[0].text] : []));
   };
   const asked = (kind: string, more: object = {}, chatWebLinks = true) =>
-    card({ actor: { externalId: "U1" }, conversation: { kind }, deliveryTarget: "C5:7.1", ...more }, chatWebLinks);
+    card(
+      { actor: { externalId: "U1" }, conversation: { ...askedInDm, kind }, deliveryTarget: "C5:7.1", ...more },
+      chatWebLinks,
+    );
   assert.deepEqual(await asked("channel"), ["From <https://example.slack.com/archives/C5/p7.1|a thread> in <#C5>"]);
   assert.deepEqual(await asked("dm", { surface: "web" }), ["From <https://qm.example.com/s/S1|a conversation in QM>"]);
   assert.deepEqual(await asked("dm", { surface: "web" }, false), ["From a conversation in QM"], "web links off");

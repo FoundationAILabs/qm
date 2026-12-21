@@ -1,8 +1,7 @@
 import { recordAuditInBinding, type AuditEvent } from "../audit/audit-log.ts";
 import { recordErrorInBinding, type ErrorEvent } from "../admin/error-log.ts";
 import { type Tenant, ambientTenant } from "../tenants/context.ts";
-import { declinedByReply, executesOnApprove } from "../core/orchestrator/approvals.ts";
-import { visibleApproval } from "../core/approval-requester.ts";
+import { approvalView, declinedByReply } from "../core/orchestrator/approvals.ts";
 import { replayableRequest } from "../core/orchestrator/turn-helpers.ts";
 import { isSubagentThreadRef } from "../sessions/session-syscalls.ts";
 import type {
@@ -228,20 +227,7 @@ export function createAppHelpers(deps: AppDeps, app: App) {
   ): Promise<PendingApproval[]> {
     const candidates = await currentApprovals(raised);
     const visible = viewer ? await approvalsVisibleToViewer(viewer, candidates) : candidates;
-    return visible.map(({ key, record: r, session }) => ({
-      requestId: key,
-      sessionId: session.id,
-      reason: r.reason ?? "requires approval",
-      ...(r.purpose ? { purpose: r.purpose } : {}),
-      ...(r.summaryDetail ? { summaryDetail: r.summaryDetail } : {}),
-      ...(r.grantModes ? { grantModes: r.grantModes } : {}),
-      ...(r.grant ? { grantCovers: r.grant.covers } : {}),
-      ...(r.grant?.caution ? { grantCaution: r.grant.caution } : {}),
-      blocksInput: r.blocksInput !== false,
-      ...(r.kind === "approval" ? { kind: r.kind } : {}),
-      ...executesOnApprove(r),
-      ...visibleApproval(r),
-    }));
+    return visible.map(({ key, record }) => approvalView(key, record));
   }
 
   async function pendingApprovalForSession(
