@@ -1,15 +1,11 @@
 import type { Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import { basename, parse } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { AttachmentMeta, IncomingAttachment, OutgoingAttachment, ScopeId } from "../types.ts";
 import { isUserItem, type Item } from "../sessions/items.ts";
 import { hasParentPathSegment, type Sandbox, type SandboxHandle } from "../sandbox/sandbox.ts";
-import {
-  MAX_BLOB_BYTES,
-  BlobTooLargeError,
-  collectBlob,
-  type BlobTransferStore,
-} from "../persistence/blob-transfer.ts";
+import { MAX_BLOB_BYTES, ByteSourceTooLargeError, type DurableByteStore } from "../files/durable-byte-store.ts";
 import { fileArtifactId, type FileArtifactStore, type FileDirection } from "../files/file-artifact-store.ts";
 import { swallowAs } from "../util/errors.ts";
 import { clampUtf8 } from "../util/text.ts";
@@ -231,7 +227,7 @@ export function inboundIssueList(opts: {
 
 export async function materializeInbound(
   attachments: IncomingAttachment[],
-  transfer: BlobTransferStore,
+  transfer: DurableByteStore,
   register: ArtifactRegistration,
   screenText?: (input: {
     content: string;
@@ -268,7 +264,7 @@ export async function materializeInbound(
       unavailable.push(safeAttachmentName(a.name));
       continue;
     }
-    const bytes = await collectBlob(blob.stream);
+    const bytes = await buffer(blob.stream);
     const fullName = safeAttachmentName(a.name);
     const { name, cut } = uniqueName(fullName, usedNames, FILE_NAME_MAX_BYTES);
     usedNames.add(name);
@@ -365,7 +361,7 @@ export async function collectNamedOutbound(
   sandbox: Sandbox | undefined,
   handle: SandboxHandle | (() => Promise<SandboxHandle>),
   paths: readonly OutboundFile[],
-  transfer: BlobTransferStore,
+  transfer: DurableByteStore,
   register?: ArtifactRegistration,
   reservedNames: readonly string[] = [],
   openStored?: OpenStoredFile,
@@ -422,13 +418,13 @@ export async function collectNamedOutbound(
       try {
         blob = await transfer.put(stored?.stream ?? bytes!, { maxBytes: MAX_ATTACHMENT_BYTES });
       } catch (error) {
-        if (!(error instanceof BlobTooLargeError)) throw error;
+        if (!(error instanceof ByteSourceTooLargeError)) throw error;
         oversized.push(label);
         continue;
       } finally {
         stored?.stream.destroy();
       }
-      const attachment: OutgoingAttachment = { name, mimetype, sizeBytes: blob.sizeBytes, blobId: blob.blobId };
+      const attachment: OutgoingAttachment = { name, mimetype, sizeBytes: blob.sizeBytes, blobId: blob.blobKey };
       attachments.push(attachment);
       if (blob.sizeBytes === 0) {
         empty.push(label);
@@ -463,7 +459,7 @@ export async function collectNamedOutbound(
 
 export async function discardOutbound(
   attachment: OutgoingAttachment,
-  transfer: BlobTransferStore,
+  transfer: DurableByteStore,
   register?: ArtifactRegistration,
   created?: ReadonlySet<string>,
 ): Promise<void> {
