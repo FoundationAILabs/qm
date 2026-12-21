@@ -36,6 +36,7 @@ import { testDatabaseUrl } from "./support/test-database.ts";
 import { liveRunClaims, liveRunStore } from "./support/live-run.ts";
 import { sleep } from "../src/util/async.ts";
 import { personalScope } from "../src/types.ts";
+import { claimRun } from "./support/claim-run.ts";
 
 const change = {
   actor: "admin-alice",
@@ -1060,7 +1061,7 @@ test("a brain fact is forgotten only after Alice's sign-off, whether her DM turn
         },
       })
     ).run.id;
-  const held = (await built.runs.claimById(await enqueue(child.threadRef, own.id), "test-worker", 60_000))!;
+  const held = (await claimRun(built.runs, await enqueue(child.threadRef, own.id), "test-worker", 60_000))!;
   const token = await mintCapabilityToken(
     {
       actorId: "U1",
