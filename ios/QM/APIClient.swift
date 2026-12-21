@@ -230,12 +230,7 @@ final class SameOriginRedirects: NSObject, URLSessionTaskDelegate, Sendable {
   ) async -> Run? {
     while !Task.isCancelled {
       do {
-        var finished: Run?
-        try await stream(runID) { event in
-          try onEvent(event)
-          if let run = event.run, run.isFinished { finished = run }
-        }
-        if let finished { return finished }
+        if let run = try await stream(runID, onEvent: onEvent) { return run }
       } catch {
         guard await retry(error, true) else { return nil }
       }
@@ -251,19 +246,24 @@ final class SameOriginRedirects: NSObject, URLSessionTaskDelegate, Sendable {
     return nil
   }
 
-  private func stream(_ runID: String, onEvent: (StreamEvent) throws -> Void) async throws {
+  private func stream(
+    _ runID: String, onEvent: (StreamEvent) throws -> Void
+  ) async throws -> Run? {
     let current = generation
     var request = try request("api/runs/\(runID)/events")
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
     let (bytes, response) = try await session.bytes(for: request, delegate: redirects)
     defer { bytes.task.cancel() }
     try check(response, generation: current)
+    var finished: Run?
     try await Self.readEvents(bytes) { data in
       guard current == self.generation else { throw CancellationError() }
       let event = try JSONDecoder().decode(StreamEvent.self, from: data)
       try onEvent(event)
-      return event.type == "RUN_FINISHED" || event.run?.isFinished == true
+      if event.run?.isFinished == true { finished = event.run }
+      return event.type == "RUN_FINISHED" || finished != nil
     }
+    return finished
   }
 
   nonisolated private static func readEvents(
